@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CodeWhisper - AI Code Review</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2230;
+    --border: #2a3142;
+    --accent: #58a6ff;
+    --accent2: #79c0ff;
+    --text: #e6edf3;
+    --muted: #6e7681;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --purple: #bc8cff;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  /* TOPBAR */
+  .topbar {
+    padding: 12px 16px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .topbar-row1 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .logo { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; }
+  .logo-icon {
+    width: 28px; height: 28px;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+  .tag {
+    background: rgba(88,166,255,0.12);
+    color: var(--accent2);
+    padding: 2px 7px; border-radius: 4px;
+    font-size: 9px; font-weight: 700; letter-spacing: 0.4px;
+  }
+
+  .conn-row { display: flex; gap: 6px; align-items: center; }
+  .url-input, .model-select {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 5px 8px; border-radius: 6px;
+    font-size: 10px; outline: none; flex: 1; min-width: 0;
+  }
+  .url-input:focus, .model-select:focus { border-color: var(--accent); }
+
+  .dot-wrap { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); flex-shrink: 0; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+  .dot.on { background: var(--green); }
+
+  .btn-xs {
+    background: var(--accent); color: #0d1117;
+    border: none; padding: 5px 10px; border-radius: 6px;
+    font-size: 10px; font-weight: 700; flex-shrink: 0;
+  }
+
+  /* TABS */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .tab {
+    flex: 1; padding: 11px 4px; text-align: center;
+    font-size: 12px; font-weight: 600; color: var(--muted);
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s; cursor: pointer;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* MAIN SCROLL */
+  .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+  .view.active { display: flex; }
+
+  .scroll-area {
+    flex: 1; overflow-y: auto;
+    padding: 14px 16px 90px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .scroll-area::-webkit-scrollbar { display: none; }
+
+  /* CODE INPUT */
+  .lang-row {
+    display: flex; gap: 8px; margin-bottom: 10px; align-items: center;
+  }
+  .lang-select {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 8px 10px; border-radius: 8px;
+    font-size: 12px; outline: none; flex: 1;
+  }
+  .review-type-select {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 8px 10px; border-radius: 8px;
+    font-size: 12px; outline: none; flex: 1;
+  }
+
+  .code-textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-family: 'Consolas', 'Courier New', monospace;
+    line-height: 1.6;
+    resize: none;
+    outline: none;
+    height: 200px;
+    tab-size: 2;
+  }
+  .code-textarea:focus { border-color: var(--accent); }
+
+  /* SCORE BAR */
+  .score-row {
+    display: flex; gap: 8px; margin: 12px 0;
+  }
+  .score-chip {
+    flex: 1; background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 8px; text-align: center;
+  }
+  .score-num { font-size: 20px; font-weight: 800; }
+  .score-lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
+
+  .score-num.good { color: var(--green); }
+  .score-num.warn { color: var(--yellow); }
+  .score-num.bad { color: var(--red); }
+
+  /* ISSUE CARD */
+  .issue-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 13px;
+    margin-bottom: 8px;
+    border-left: 3px solid var(--border);
+  }
+  .issue-card.critical { border-left-color: var(--red); }
+  .issue-card.warning { border-left-color: var(--yellow); }
+  .issue-card.info { border-left-color: var(--accent); }
+  .issue-card.security { border-left-color: var(--purple); }
+
+  .issue-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+  }
+  .issue-badge {
+    font-size: 9px; font-weight: 700; padding: 2px 7px;
+    border-radius: 4px; text-transform: uppercase; letter-spacing: 0.4px;
+    flex-shrink: 0;
+  }
+  .issue-badge.critical { background: rgba(248,81,73,0.15); color: var(--red); }
+  .issue-badge.warning { background: rgba(210,153,34,0.15); color: var(--yellow); }
+  .issue-badge.info { background: rgba(88,166,255,0.12); color: var(--accent2); }
+  .issue-badge.security { background: rgba(188,140,255,0.12); color: var(--purple); }
+
+  .issue-title { font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .issue-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin-bottom: 6px; }
+
+  .fix-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 11px;
+    font-family: 'Consolas', monospace;
+    color: var(--green);
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+
+  /* REFACTOR */
+  .refactor-box {
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .refactor-label {
+    font-size: 10px; font-weight: 700; color: var(--accent2);
+    text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .refactor-code {
+    font-size: 11px;
+    font-family: 'Consolas', monospace;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-all;
+    line-height: 1.6;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .copy-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); padding: 3px 10px; border-radius: 5px;
+    font-size: 10px; cursor: pointer;
+  }
+  .copy-btn:active { color: var(--accent2); }
+
+  /* HISTORY */
+  .history-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .history-title { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .history-meta { font-size: 10px; color: var(--muted); }
+
+  /* BOTTOM BAR */
+  .bottom-bar {
+    position: fixed;
+    bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 480px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    display: flex; gap: 8px; z-index: 100;
+  }
+  .analyze-btn {
+    flex: 1;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    border: none; color: #0d1117;
+    padding: 13px; border-radius: 12px;
+    font-size: 14px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .analyze-btn:disabled { opacity: 0.4; }
+  .clear-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); padding: 13px 16px;
+    border-radius: 12px; font-size: 13px; font-weight: 600;
+  }
+
+  .empty-state { text-align: center; color: var(--muted); padding: 50px 20px; font-size: 12px; line-height: 1.7; }
+  .empty-state .big { font-size: 34px; margin-bottom: 10px; }
+
+  .section-hd {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--muted); margin: 14px 0 8px;
+  }
+
+  .toast {
+    position: fixed; bottom: 82px; left: 50%; transform: translateX(-50%);
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 9px 18px; border-radius: 20px;
+    font-size: 12px; z-index: 9999; opacity: 0; transition: opacity 0.3s;
+    pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  .loading-state { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-row1">
+    <div class="logo">
+      <div class="logo-icon">&#128172;</div>
+      CodeWhisper
+      <span class="tag">OFFLINE AI</span>
+    </div>
+    <div class="dot-wrap"><div class="dot" id="dot"></div><span id="statusTxt">Offline</span></div>
+  </div>
+  <div class="conn-row">
+    <input class="url-input" id="ollamaUrl" value="http://localhost:11434" placeholder="Ollama URL">
+    <select class="model-select" id="modelSelect">
+      <option value="llama3.2">llama3.2</option>
+      <option value="llama3.1">llama3.1</option>
+      <option value="mistral">mistral</option>
+      <option value="gemma2">gemma2</option>
+      <option value="deepseek-coder">deepseek-coder</option>
+      <option value="qwen2.5-coder">qwen2.5-coder</option>
+    </select>
+    <button class="btn-xs" onclick="checkOllama()">Connect</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('review')">&#128269; Review</div>
+  <div class="tab" onclick="switchTab('refactor')">&#9999; Refactor</div>
+  <div class="tab" onclick="switchTab('history')">&#128338; History</div>
+</div>
+
+<!-- REVIEW TAB -->
+<div class="view active" id="view-review">
+  <div class="scroll-area">
+    <div class="lang-row">
+      <select class="lang-select" id="langSelect">
+        <option value="javascript">JavaScript</option>
+        <option value="python">Python</option>
+        <option value="typescript">TypeScript</option>
+        <option value="java">Java</option>
+        <option value="c">C</option>
+        <option value="cpp">C++</option>
+        <option value="go">Go</option>
+        <option value="rust">Rust</option>
+        <option value="php">PHP</option>
+        <option value="sql">SQL</option>
+      </select>
+      <select class="review-type-select" id="reviewType">
+        <option value="full">Full Review</option>
+        <option value="security">Security Only</option>
+        <option value="performance">Performance</option>
+        <option value="style">Code Style</option>
+      </select>
+    </div>
+    <textarea class="code-textarea" id="codeInput" placeholder="Paste your code here...&#10;&#10;The AI will find issues, rate complexity,&#10;flag security risks, and suggest fixes."></textarea>
+    <div id="reviewResults">
+      <div class="empty-state">
+        <div class="big">&#128172;</div>
+        Paste code above and tap Analyze<br>to get inline issues and fixes.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REFACTOR TAB -->
+<div class="view" id="view-refactor">
+  <div class="scroll-area">
+    <div id="refactorResults">
+      <div class="empty-state">
+        <div class="big">&#9999;</div>
+        Run a review first, then come here<br>for the AI-refactored clean version.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY TAB -->
+<div class="view" id="view-history">
+  <div class="scroll-area">
+    <div id="historyList">
+      <div class="empty-state">
+        <div class="big">&#128338;</div>
+        No reviews yet.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-bar">
+  <button class="analyze-btn" id="analyzeBtn" onclick="runAnalysis()">&#9889; Analyze Code</button>
+  <button class="clear-btn" onclick="clearAll()">Clear</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var history = JSON.parse(localStorage.getItem('cw_history') || '[]');
+var ollamaConnected = false;
+var lastCode = '';
+var lastLang = '';
+
+window.onload = function() {
+  renderHistory();
+  checkOllama();
+};
+
+async function checkOllama() {
+  var url = document.getElementById('ollamaUrl').value.trim();
+  try {
+    var r = await fetch(url + '/api/tags');
+    if (r.ok) {
+      var data = await r.json();
+      ollamaConnected = true;
+      document.getElementById('dot').className = 'dot on';
+      document.getElementById('statusTxt').textContent = 'Connected';
+      if (data.models && data.models.length) {
+        var sel = document.getElementById('modelSelect');
+        sel.innerHTML = '';
+        data.models.forEach(function(m) {
+          var o = document.createElement('option');
+          o.value = m.name; o.textContent = m.name;
+          sel.appendChild(o);
+        });
+      }
+      showToast('Ollama connected');
+    }
+  } catch(e) {
+    ollamaConnected = false;
+    document.getElementById('dot').className = 'dot';
+    document.getElementById('statusTxt').textContent = 'Offline';
+  }
+}
+
+async function callOllama(prompt) {
+  var url = document.getElementById('ollamaUrl').value.trim();
+  var model = document.getElementById('modelSelect').value;
+  var r = await fetch(url + '/api/generate', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({model: model, prompt: prompt, stream: false})
+  });
+  if (!r.ok) throw new Error('Ollama error ' + r.status);
+  return (await r.json()).response;
+}
+
+function esc(s) {
+  return (s||'').toString()
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function extractJSON(text) {
+  var t = text.replace(/```json|```/g,'').trim();
+  var s = t.indexOf('{'), e = t.lastIndexOf('}');
+  if (s >= 0 && e >= 0) return JSON.parse(t.substring(s, e+1));
+  var sa = t.indexOf('['), ea = t.lastIndexOf(']');
+  if (sa >= 0 && ea >= 0) return JSON.parse(t.substring(sa, ea+1));
+  throw new Error('No JSON found');
+}
+
+// ---- CORE ANALYSIS ----
+async function runAnalysis() {
+  var code = document.getElementById('codeInput').value.trim();
+  if (!code) { showToast('Paste some code first'); return; }
+  if (!ollamaConnected) { showToast('Connect to Ollama first'); return; }
+
+  var lang = document.getElementById('langSelect').value;
+  var reviewType = document.getElementById('reviewType').value;
+  lastCode = code; lastLang = lang;
+
+  var btn = document.getElementById('analyzeBtn');
+  btn.disabled = true; btn.textContent = 'Analyzing...';
+
+  document.getElementById('reviewResults').innerHTML = '<div class="loading-state">Reviewing ' + lang + ' code...</div>';
+  document.getElementById('refactorResults').innerHTML = '<div class="loading-state">Generating refactored version...</div>';
+
+  var focus = {
+    full: 'bugs, performance, security, code style, and maintainability',
+    security: 'ONLY security vulnerabilities: injection, auth issues, exposed secrets, unsafe operations',
+    performance: 'ONLY performance: time complexity, memory use, unnecessary loops, blocking operations',
+    style: 'ONLY code style: naming, readability, DRY violations, structure'
+  }[reviewType];
+
+  var reviewPrompt = 'You are a senior code reviewer. Analyze this ' + lang + ' code for ' + focus + '. ' +
+    'Respond ONLY with valid JSON, no markdown: ' +
+    '{"complexity":N,"maintainability":N,"security":N,"issues":[{"severity":"critical|warning|info|security","title":"short title","description":"1 sentence","fix":"corrected code snippet or empty string"}]}. ' +
+    'Scores 0-100. Max 6 issues. Code:\n\n' + code;
+
+  var refactorPrompt = 'Refactor this ' + lang + ' code to be cleaner, more efficient, and follow best practices. ' +
+    'Return ONLY the refactored code, no explanation, no markdown fences:\n\n' + code;
+
+  try {
+    var [reviewRaw, refactored] = await Promise.all([
+      callOllama(reviewPrompt),
+      callOllama(refactorPrompt)
+    ]);
+
+    var reviewData;
+    try { reviewData = extractJSON(reviewRaw); }
+    catch(e) { reviewData = {complexity:50, maintainability:50, security:70, issues:[]}; }
+
+    renderReview(reviewData);
+    renderRefactor(refactored.trim());
+
+    var entry = {
+      id: Date.now().toString(),
+      lang: lang,
+      reviewType: reviewType,
+      codeSnippet: code.substring(0, 80),
+      scores: {complexity: reviewData.complexity, maintainability: reviewData.maintainability, security: reviewData.security},
+      issueCount: (reviewData.issues || []).length,
+      date: new Date().toISOString()
+    };
+    history.unshift(entry);
+    if (history.length > 30) history = history.slice(0, 30);
+    localStorage.setItem('cw_history', JSON.stringify(history));
+    renderHistory();
+    showToast('Analysis complete');
+  } catch(e) {
+    document.getElementById('reviewResults').innerHTML = '<div class="loading-state">Error: ' + esc(e.message) + '</div>';
+    document.getElementById('refactorResults').innerHTML = '';
+  }
+  btn.disabled = false; btn.textContent = '\u26A1 Analyze Code';
+}
+
+function scoreClass(n) {
+  if (n >= 70) return 'good';
+  if (n >= 40) return 'warn';
+  return 'bad';
+}
+
+function renderReview(data) {
+  var issues = data.issues || [];
+  var html = '<div class="score-row">' +
+    '<div class="score-chip"><div class="score-num ' + scoreClass(data.complexity) + '">' + (data.complexity||'?') + '</div><div class="score-lbl">Complexity</div></div>' +
+    '<div class="score-chip"><div class="score-num ' + scoreClass(data.maintainability) + '">' + (data.maintainability||'?') + '</div><div class="score-lbl">Maintainability</div></div>' +
+    '<div class="score-chip"><div class="score-num ' + scoreClass(data.security) + '">' + (data.security||'?') + '</div><div class="score-lbl">Security</div></div>' +
+  '</div>';
+
+  if (issues.length === 0) {
+    html += '<div class="empty-state"><div class="big">&#9989;</div>No issues found.<br>Code looks clean.</div>';
+  } else {
+    html += '<div class="section-hd">' + issues.length + ' Issue' + (issues.length !== 1 ? 's' : '') + ' Found</div>';
+    issues.forEach(function(issue) {
+      var sev = issue.severity || 'info';
+      html += '<div class="issue-card ' + sev + '">' +
+        '<div class="issue-header"><span class="issue-badge ' + sev + '">' + sev + '</span><span class="issue-title">' + esc(issue.title || '') + '</span></div>' +
+        (issue.description ? '<div class="issue-desc">' + esc(issue.description) + '</div>' : '') +
+        (issue.fix ? '<div class="fix-box">' + esc(issue.fix) + '</div>' : '') +
+      '</div>';
+    });
+  }
+  document.getElementById('reviewResults').innerHTML = html;
+}
+
+function renderRefactor(code) {
+  document.getElementById('refactorResults').innerHTML =
+    '<div class="refactor-box">' +
+      '<div class="refactor-label"><span>Refactored Code</span><button class="copy-btn" onclick="copyRefactor()">Copy</button></div>' +
+      '<div class="refactor-code" id="refactorCode">' + esc(code) + '</div>' +
+    '</div>';
+}
+
+function copyRefactor() {
+  var el = document.getElementById('refactorCode');
+  if (el) navigator.clipboard.writeText(el.textContent).then(function(){showToast('Copied');});
+}
+
+function renderHistory() {
+  var el = document.getElementById('historyList');
+  if (!history.length) {
+    el.innerHTML = '<div class="empty-state"><div class="big">&#128338;</div>No reviews yet.</div>';
+    return;
+  }
+  el.innerHTML = history.map(function(h) {
+    var d = new Date(h.date);
+    var dateStr = d.toLocaleDateString('en-US',{month:'short',day:'numeric'}) + ' ' + d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+    return '<div class="history-card">' +
+      '<div class="history-title">' + esc(h.lang.toUpperCase()) + ' — ' + esc(h.reviewType) + ' &middot; ' + h.issueCount + ' issue(s)</div>' +
+      '<div class="history-meta" style="font-family:monospace;font-size:10px;color:var(--muted);margin:3px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(h.codeSnippet) + '</div>' +
+      '<div class="history-meta">C:' + (h.scores.complexity||'?') + ' M:' + (h.scores.maintainability||'?') + ' S:' + (h.scores.security||'?') + ' &middot; ' + dateStr + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function clearAll() {
+  document.getElementById('codeInput').value = '';
+  document.getElementById('reviewResults').innerHTML = '<div class="empty-state"><div class="big">&#128172;</div>Paste code above and tap Analyze<br>to get inline issues and fixes.</div>';
+  document.getElementById('refactorResults').innerHTML = '<div class="empty-state"><div class="big">&#9999;</div>Run a review first, then come here<br>for the AI-refactored clean version.</div>';
+  showToast('Cleared');
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(function(t,i){
+    t.classList.toggle('active', ['review','refactor','history'][i] === name);
+  });
+  document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});
+  document.getElementById('view-' + name).classList.add('active');
+}
+
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(function(){t.classList.remove('show');}, 2200);
+}
+</script>
+</body>
+</html>
